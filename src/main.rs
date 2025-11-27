@@ -3,14 +3,21 @@ use bip39::{Language, Mnemonic};
 use bitcoin::address::{Address, NetworkChecked, NetworkUnchecked};
 use bitcoin::bip32::{DerivationPath, Xpriv};
 use bitcoin::{Network, PublicKey};
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use itertools::Itertools;
 use std::time::Instant;
 
+#[derive(ValueEnum, Debug, Clone, Copy)]
+#[clap(rename_all = "kebab-case")]
+enum AddressType {
+    Legacy,
+    Segwit,
+}
+
 #[derive(Parser, Debug)]
-#[command(about = "Try permutations of 12 BIP-39 words to match a BTC legacy address", version)]
+#[command(about = "Try permutations of 12 BIP-39 words to match a BTC address", version)]
 struct Args {
-    /// Target legacy Bitcoin address (Base58, starting with '1')
+    /// Target Bitcoin address
     target_address: String,
 
     /// Exactly 12 words (unordered or partially ordered)
@@ -23,6 +30,10 @@ struct Args {
     /// BIP-39 wordlist language (english, portuguese, spanish, french, italian, czech, korean, japanese, chinese-simplified, chinese-traditional)
     #[arg(long, short, default_value = "english")]
     language: String,
+
+    /// Type of Bitcoin address to check for
+    #[arg(long, value_enum, default_value_t = AddressType::Legacy)]
+    address_type: AddressType,
 }
 
 fn main() -> Result<()> {
@@ -39,11 +50,17 @@ fn main() -> Result<()> {
 
     let target_address: Address<NetworkChecked> = target_address_unchecked
         .require_network(Network::Bitcoin.into())
-        .context("This tool currently only supports mainnet legacy addresses")?;
+        .context("This tool currently only supports mainnet addresses")?;
 
     let start = Instant::now();
     let language = parse_language(&args.language)?;
-    let found = search_permutations(&args.words, &target_address, args.max_permutations, language)?;
+    let found = search_permutations(
+        &args.words,
+        &target_address,
+        args.max_permutations,
+        language,
+        args.address_type,
+    )?;
     let elapsed = start.elapsed();
 
     if !found {
@@ -89,8 +106,13 @@ fn search_permutations(
     target: &Address<NetworkChecked>,
     max_permutations: usize,
     language: Language,
+    address_type: AddressType,
 ) -> Result<bool> {
-    let derivation_path: DerivationPath = "m/44'/0'/0'/0/0".parse()?;
+    let derivation_path_str = match address_type {
+        AddressType::Legacy => "m/44'/0'/0'/0/0",
+        AddressType::Segwit => "m/84'/0'/0'/0/0",
+    };
+    let derivation_path: DerivationPath = derivation_path_str.parse()?;
 
     let secp = bitcoin::secp256k1::Secp256k1::new();
 
@@ -114,9 +136,15 @@ fn search_permutations(
         let child_xprv = master_xprv.derive_priv(&secp, &derivation_path)?;
 
         let child_priv = child_xprv.private_key;
-        let child_pub = PublicKey::new(child_priv.public_key(&secp));
+        let secp_pubkey = child_priv.public_key(&secp);
 
-        let addr: Address<NetworkChecked> = Address::p2pkh(&child_pub, Network::Bitcoin);
+        let addr = match address_type {
+            AddressType::Legacy => Address::p2pkh(&PublicKey::new(secp_pubkey), Network::Bitcoin),
+            AddressType::Segwit => {
+                let compressed_pk = bitcoin::key::CompressedPublicKey(secp_pubkey);
+                Address::p2wpkh(&compressed_pk, Network::Bitcoin)
+            }
+        };
 
         if &addr == target {
             println!("Found matching mnemonic: {}", phrase);

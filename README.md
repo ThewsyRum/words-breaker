@@ -1,10 +1,10 @@
 # Words Breaker
 
-A command-line tool that attempts to recover a BIP-39 mnemonic seed phrase by testing permutations of 12 known words against a target Bitcoin legacy address.
+A command-line tool that attempts to recover a BIP-39 mnemonic seed phrase by testing permutations of 12 known words against a target Bitcoin address.
 
 ## Use Case
 
-If you have 12 BIP-39 mnemonic words but don't remember the correct order, this tool will brute-force permutations to find the combination that derives to your known Bitcoin address.
+If you have 12 BIP-39 mnemonic words but don't remember the correct order, this tool will brute-force permutations to find the combination that derives to your known Bitcoin address (legacy or SegWit).
 
 ## Prerequisites
 
@@ -38,13 +38,14 @@ words-breaker <TARGET_ADDRESS> <WORD1> <WORD2> ... <WORD12> [OPTIONS]
 
 | Argument | Description |
 |----------|-------------|
-| `TARGET_ADDRESS` | Target legacy Bitcoin address (Base58, starting with `1`) |
+| `TARGET_ADDRESS` | Target Bitcoin address (e.g., legacy `1...` or SegWit `bc1...`) |
 | `WORD1..WORD12` | Exactly 12 BIP-39 words in any order |
 
 ### Options
 
 | Option | Default | Description |
 |--------|---------|-------------|
+| `--address-type` | `legacy` | Type of address to check (`legacy` or `segwit`) |
 | `-l, --language` | `english` | BIP-39 wordlist language |
 | `--max-permutations` | `1000000` | Maximum number of permutations to test |
 | `-h, --help` | | Print help |
@@ -54,14 +55,14 @@ words-breaker <TARGET_ADDRESS> <WORD1> <WORD2> ... <WORD12> [OPTIONS]
 
 ### Examples
 
-**Windows:**
+**Windows (Legacy):**
 ```powershell
 .\target\release\words-breaker.exe 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa abandon ability able about above absent absorb abstract absurd abuse access accident --max-permutations 500000
 ```
 
-**Linux / macOS:**
+**Linux / macOS (SegWit):**
 ```bash
-./target/release/words-breaker 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa abandon ability able about above absent absorb abstract absurd abuse access accident --max-permutations 500000
+./target/release/words-breaker bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq abandon ability able about above absent absorb abstract absurd abuse access accident --address-type segwit
 ```
 
 **With Portuguese wordlist:**
@@ -73,8 +74,8 @@ words-breaker <TARGET_ADDRESS> <WORD1> <WORD2> ... <WORD12> [OPTIONS]
 
 1. Generates permutations of the 12 provided words
 2. For each permutation, validates it as a BIP-39 mnemonic
-3. Derives the Bitcoin address using derivation path `m/44'/0'/0'/0/0`
-4. Compares the derived P2PKH address against the target
+3. Derives the Bitcoin address using the appropriate derivation path (`m/44'/0'/0'/0/0` for legacy, `m/84'/0'/0'/0/0` for SegWit)
+4. Compares the derived address against the target
 5. Stops and outputs the correct phrase when a match is found
 
 ## Performance Notes
